@@ -1,0 +1,36 @@
+---
+- name: Install MySQL
+  ansible.builtin.dnf:
+    name: mysql8.4-server
+    state: present
+
+- name: Enable and start MySQL
+  ansible.builtin.systemd:
+    name: mysqld
+    enabled: yes
+    state: started
+
+- name: Set MySQL root password
+  ansible.builtin.shell: |
+    if mysql -u root --skip-password -e "SELECT 1" >/dev/null 2>&1; then
+      mysql_cli() { mysql -u root --skip-password "$@"; }
+      echo "passwordless"
+    elif MYSQL_PWD='RoboShop@1' mysql -u root -e "SELECT 1" >/dev/null 2>&1; then
+      mysql_cli() { MYSQL_PWD='RoboShop@1' mysql -u root "$@"; }
+      echo "password-set"
+    else
+      echo "Unable to authenticate as MySQL root" >&2
+      exit 1
+    fi
+
+    mysql_cli -e "
+      CREATE USER IF NOT EXISTS 'root'@'%' IDENTIFIED BY 'RoboShop@1';
+      ALTER USER 'root'@'%' IDENTIFIED BY 'RoboShop@1';
+      GRANT ALL PRIVILEGES ON *.* TO 'root'@'%' WITH GRANT OPTION;
+      ALTER USER 'root'@'localhost' IDENTIFIED BY 'RoboShop@1';
+      FLUSH PRIVILEGES;
+    "
+  args:
+    executable: /bin/bash
+  register: mysql_root_setup
+  changed_when: "'passwordless' in mysql_root_setup.stdout"
